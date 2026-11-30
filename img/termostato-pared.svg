@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Termostato digital de pared">
+<defs>
+<linearGradient id="caja" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e8f0"/></linearGradient>
+<linearGradient id="pantalla" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16324f"/><stop offset="1" stop-color="#0b1a2b"/></linearGradient>
+<linearGradient id="llama" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff5a1f"/><stop offset="1" stop-color="#ffb347"/></linearGradient>
+<filter id="sombra" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0a2a7a" flood-opacity=".28"/></filter>
+</defs>
+<rect x="32" y="16" width="136" height="168" rx="22" fill="url(#caja)" filter="url(#sombra)"/>
+<rect x="32" y="16" width="136" height="168" rx="22" fill="none" stroke="#b9c1ce" stroke-width="1.5"/>
+<rect x="48" y="34" width="104" height="80" rx="10" fill="url(#pantalla)"/>
+<path d="M84 52c7 8 12 14 12 22a12 12 0 0 1-24 0c0-5 2-9 6-13 0 4 2 7 5 8-2-6 0-12 1-17z" fill="url(#llama)"/>
+<path d="M84 70c3 3 4 5 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z" fill="#ffe6b3"/>
+<text x="124" y="84" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#7fd3ff">°C</text>
+<rect x="60" y="100" width="80" height="4" rx="2" fill="#24496f"/>
+<rect x="60" y="100" width="52" height="4" rx="2" fill="#ff8a3d"/>
+<circle cx="76" cy="148" r="16" fill="#ffffff" stroke="#b9c1ce" stroke-width="2"/>
+<rect x="69" y="146.5" width="14" height="3" rx="1.5" fill="#00349b"/>
+<circle cx="124" cy="148" r="16" fill="#ffffff" stroke="#b9c1ce" stroke-width="2"/>
+<rect x="117" y="146.5" width="14" height="3" rx="1.5" fill="#00349b"/><rect x="122.5" y="141" width="3" height="14" rx="1.5" fill="#00349b"/>
+</svg>

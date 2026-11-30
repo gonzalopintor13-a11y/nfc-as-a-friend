@@ -1,6 +1,6 @@
 /*
  * NFC as a friend · prototipo funcional
- * Pantallas de Carmen (microondas, lavadora, calefacción) y ajustes de David,
+ * Pantallas de Carmen (microondas, lavadora, calefacción) y ajustes del facilitador,
  * con formularios validados. Sigue los mockups y el prototipo navegable de Figma.
  */
 'use strict';
@@ -30,15 +30,38 @@ const FOTOS = {
   microondasCalentando: 'img/microondas-calentando.png',
   microondasAbierto: 'img/microondas-abierto.png',
   lavadora: 'img/lavadora.png',
-  lavadoraAbierta: 'img/lavadora-abierta.png',
-  calefaccion: 'img/caldera.png'
+  lavadoraAbierta: 'img/lavadora-abierta.png'
 };
+
+/* Fotos que el facilitador puede elegir para cada aparato (o subir una propia).
+ * La primera de cada lista es la de por defecto. "variantes" son las fotos de otros estados
+ * (calentando, puerta abierta); una foto propia se usa en todos los estados. */
+const GALERIA = {
+  microondas: [
+    { id: 'acero', nombre: 'Microondas de acero', src: FOTOS.microondas, variantes: { calentando: FOTOS.microondasCalentando, abierto: FOTOS.microondasAbierto } }
+  ],
+  lavadora: [
+    { id: 'blanca', nombre: 'Lavadora blanca', src: FOTOS.lavadora, variantes: { abierta: FOTOS.lavadoraAbierta } }
+  ],
+  calefaccion: [
+    { id: 'redondo', nombre: 'Termostato redondo', src: 'img/termostato.svg' },
+    { id: 'pared', nombre: 'Termostato digital de pared', src: 'img/termostato-pared.svg' },
+    { id: 'caldera', nombre: 'Caldera', src: 'img/caldera.png' }
+  ]
+};
+
+/** Foto que se muestra del aparato, según lo que haya configurado el facilitador. */
+function fotoDe(id, variante) {
+  const f = datos.aparatos[id].foto;
+  if (f && f.tipo === 'propia' && f.src) return f.src;
+  const g = GALERIA[id].find((x) => f && x.id === f.id) || GALERIA[id][0];
+  return (variante && g.variantes && g.variantes[variante]) || g.src;
+}
 
 function datosDeEjemplo() {
   return {
     version: 2,
     usuario: { nombre: 'Carmen' },
-    facilitador: 'David',
     tamanoTexto: 'maximo',
     aparatos: {
       microondas: {
@@ -70,7 +93,7 @@ function cargar() {
   if (!datos || datos.version !== 2) datos = datosDeEjemplo();
 }
 function guardar() {
-  try { localStorage.setItem(CLAVE, JSON.stringify(datos)); } catch (e) { /* sigue funcionando en memoria */ }
+  try { localStorage.setItem(CLAVE, JSON.stringify(datos)); return true; } catch (e) { return false; /* sigue funcionando en memoria */ }
 }
 
 /* =====================================================================
@@ -136,6 +159,23 @@ const Validar = {
     return errores;
   },
 
+  /** Archivo de foto subido por el facilitador. */
+  archivoFoto(archivo) {
+    if (!archivo) return 'Elija una foto.';
+    if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) return 'La foto debe ser JPG, PNG o WEBP.';
+    if (archivo.size > 10 * 1024 * 1024) return 'La foto pesa más de 10 MB. Elija otra más pequeña.';
+    return null;
+  },
+
+  /** Foto elegida: una de la galería o una propia ya cargada. */
+  foto(valores, galeria) {
+    const errores = {};
+    if (!valores.opcion) errores.foto = 'Elija una foto.';
+    else if (valores.opcion === 'propia' && !valores.propia) errores.foto = 'Pulse «Hacer o elegir una foto» para subir la foto propia, o elija una de las de arriba.';
+    else if (valores.opcion !== 'propia' && !galeria.some((g) => 'g:' + g.id === valores.opcion)) errores.foto = 'Elija una foto de la lista.';
+    return errores;
+  },
+
   /** Limitaciones de uso. Un límite no puede dejar fuera una acción guardada. */
   limite(tipo, valores, aparato) {
     const errores = {};
@@ -189,25 +229,32 @@ const motor = {
   calefaccion: { actual: 25, objetivo: null }
 };
 
+/* El reloj avanza cada 250 ms. En tiempo real, el microondas baja 1 segundo cada 4 pasos;
+ * con "Tiempo acelerado" baja 1 segundo en cada paso. Así siempre cuenta de 1 en 1
+ * (5:00, 4:59, 4:58...) y nunca da saltos raros en pantalla. */
+let pasoReloj = 0;
 setInterval(() => {
+  pasoReloj++;
+  const avanza = Simulacion.rapido || pasoReloj % 4 === 0;
+  if (!avanza) return;
   const mw = motor.microondas;
   if (mw.estado === 'calentando') {
-    mw.restante -= Simulacion.rapido ? 4 : 1;
+    mw.restante -= 1;
     if (mw.restante <= 0) { mw.restante = 0; mw.estado = 'parado'; terminado('microondas'); }
   }
   const lv = motor.lavadora;
   if (lv.estado === 'lavando') {
-    lv.restante -= Simulacion.rapido ? 90 : 1;
+    lv.restante -= Simulacion.rapido ? 20 : 1; // acelerado: un lavado de 46 min dura ~35 s
     if (lv.restante <= 0) { lv.restante = 0; lv.estado = 'parado'; terminado('lavadora'); }
   }
   const cf = motor.calefaccion;
   if (cf.objetivo != null && cf.actual !== cf.objetivo) {
-    const paso = Simulacion.rapido ? 0.25 : 0.02;
+    const paso = Simulacion.rapido ? 0.05 : 0.02;
     cf.actual = Math.abs(cf.objetivo - cf.actual) <= paso ? cf.objetivo : Math.round((cf.actual + Math.sign(cf.objetivo - cf.actual) * paso) * 100) / 100;
     if (cf.actual === cf.objetivo) decir(`La temperatura ha llegado a ${cf.objetivo} grados.`, true);
   }
   refrescarReloj();
-}, 1000);
+}, 250);
 
 /* =====================================================================
  * 4. Utilidades de interfaz
@@ -337,7 +384,7 @@ function abrirLista(id) {
       <button type="button" class="boton" data-cerrar="1" style="width:100%;margin-top:12px">Cancelar</button></div></div>`;
   const botones = Array.from(d.querySelectorAll('.opcion'));
   const marcado = botones.find((b) => b.getAttribute('aria-selected') === 'true') || botones[0];
-  marcado.scrollIntoView({ block: 'center' });
+  marcado.scrollIntoView({ block: 'nearest' });
   marcado.focus();
   const cerrar = () => { d.innerHTML = ''; const b = document.getElementById('lista-' + id); if (b) b.focus(); };
   d.querySelector('.fondo-dialogo').addEventListener('click', (e) => {
@@ -345,7 +392,7 @@ function abrirLista(id) {
     const b = e.target.closest('.opcion');
     if (!b) return;
     const o = l.opciones.find((x) => String(x.valor) === b.dataset.v);
-    if (o.desactivado) { aviso(o.motivo); return; }
+    if (o.desactivado) { aviso(o.explicacion || o.motivo); decir(o.explicacion || o.motivo); return; }
     l.valor = o.valor;
     l.alElegir(o.valor);
     const boton = document.getElementById('lista-' + id);
@@ -426,7 +473,7 @@ function errorConexion() {
 
 const seleccion = { microondas: { tiempo: 60, potencia: 'A-1', accion: null }, lavadora: { programa: null, accion: null }, calefaccion: null };
 
-function cabeceraMicroondas(img = FOTOS.microondas) {
+function cabeceraMicroondas(img = fotoDe('microondas')) {
   const a = datos.aparatos.microondas;
   return `${salir()}<h1>${esc(a.nombre)}</h1>${foto(img, 'foto-microondas', a.nombre)}`;
 }
@@ -446,15 +493,15 @@ function microondasModalidad() {
 function microondasTiempo() {
   const a = datos.aparatos.microondas;
   const max = (a.limites.tiempoMax || 30) * 60;
-  const motivo = `Máximo ${a.limites.tiempoMax} min, configurado por ${datos.facilitador}`;
-  const opciones = TIEMPOS_MANUALES.map((t) => ({ valor: t, texto: mmss(t), detalle: duracionTexto(t), desactivado: t > max, motivo }));
+  const explicacion = `Máximo ${a.limites.tiempoMax} minutos, configurado por el facilitador.`;
+  const opciones = TIEMPOS_MANUALES.map((t) => ({ valor: t, texto: mmss(t), detalle: duracionTexto(t), desactivado: t > max, motivo: 'Bloqueado por el facilitador', explicacion }));
   if (!opciones.some((o) => o.valor === seleccion.microondas.tiempo && !o.desactivado)) seleccion.microondas.tiempo = 60;
   pintar('mw-tiempo', `
     ${cabeceraMicroondas()}
     <p class="etiqueta">Presione este botón para seleccionar el tiempo</p>
     <div class="flecha" aria-hidden="true">↓</div>
     ${desplegable('tiempo', 'el tiempo', opciones, seleccion.microondas.tiempo, (v) => { seleccion.microondas.tiempo = v; })}
-    ${a.limites.tiempoMax ? `<p class="nota-limite">Máximo ${a.limites.tiempoMax} min, configurado por ${esc(datos.facilitador)}</p>` : ''}
+    ${a.limites.tiempoMax ? `<p class="nota-limite">Máximo ${a.limites.tiempoMax} min, configurado por el facilitador</p>` : ''}
     <div class="hueco"></div>
     ${boton('Seguir', 'seguir', { clase: 'boton-verde' })}`,
   { ...alSalir, seguir: microondasPotencia });
@@ -463,15 +510,15 @@ function microondasTiempo() {
 function microondasPotencia() {
   const a = datos.aparatos.microondas;
   const maxI = a.limites.potenciaMax ? Validar.indicePotencia(a.limites.potenciaMax) : POTENCIAS.length - 1;
-  const motivo = `Potencia máxima ${a.limites.potenciaMax}, configurada por ${datos.facilitador}`;
-  const opciones = POTENCIAS.map((p, i) => ({ valor: p.id, texto: p.id, detalle: `${p.nombre[0].toUpperCase() + p.nombre.slice(1)} · ${p.vatios} W`, desactivado: i > maxI, motivo }));
+  const explicacion = `Potencia máxima ${a.limites.potenciaMax}, configurada por el facilitador.`;
+  const opciones = POTENCIAS.map((p, i) => ({ valor: p.id, texto: p.id, detalle: `${p.nombre[0].toUpperCase() + p.nombre.slice(1)} · ${p.vatios} W`, desactivado: i > maxI, motivo: 'Bloqueado por el facilitador', explicacion }));
   if (Validar.indicePotencia(seleccion.microondas.potencia) > maxI) seleccion.microondas.potencia = 'A-1';
   pintar('mw-potencia', `
     ${cabeceraMicroondas()}
     <p class="etiqueta">Presione este botón para seleccionar la potencia</p>
     <div class="flecha" aria-hidden="true">↓</div>
     ${desplegable('potencia', 'la potencia', opciones, seleccion.microondas.potencia, (v) => { seleccion.microondas.potencia = v; })}
-    ${a.limites.potenciaMax ? `<p class="nota-limite">Potencia máxima ${a.limites.potenciaMax}, configurada por ${esc(datos.facilitador)}</p>` : ''}
+    ${a.limites.potenciaMax ? `<p class="nota-limite">Potencia máxima ${a.limites.potenciaMax}, configurada por el facilitador</p>` : ''}
     <div class="hueco"></div>
     ${boton('Iniciar', 'iniciar', { clase: 'boton-verde' })}`,
   { ...alSalir, iniciar: () => arrancarMicroondas(seleccion.microondas.tiempo) });
@@ -510,7 +557,7 @@ function arrancarMicroondas(segundos) {
 
 function microondasPuerta(segundos) {
   pintar('mw-puerta', `
-    ${cabeceraMicroondas(FOTOS.microondasAbierto)}
+    ${cabeceraMicroondas(fotoDe('microondas', 'abierto'))}
     <p class="etiqueta">La puerta está abierta, ciérrela y pulse «Iniciar»</p>
     <div class="flecha" aria-hidden="true">↓</div>
     <div class="hueco"></div>
@@ -523,7 +570,7 @@ function microondasEnMarcha() {
   const mw = motor.microondas;
   if (mw.estado === 'pausa') return microondasPausa();
   pintar('mw-calentando', `
-    ${cabeceraMicroondas(FOTOS.microondasCalentando)}
+    ${cabeceraMicroondas(fotoDe('microondas', 'calentando'))}
     <p class="etiqueta">Calentando...</p>
     <p class="grande" id="reloj" aria-live="off">${mmss(mw.restante)}</p>
     <div class="hueco"></div>
@@ -538,7 +585,7 @@ function microondasPausa() {
   const mw = motor.microondas;
   pintar('mw-pausa', `
     <h1 style="margin-top:62px">${esc(datos.aparatos.microondas.nombre)}</h1>
-    ${foto(FOTOS.microondasCalentando, 'foto-microondas', datos.aparatos.microondas.nombre)}
+    ${foto(fotoDe('microondas', 'calentando'), 'foto-microondas', datos.aparatos.microondas.nombre)}
     <p class="etiqueta">En pausa</p>
     <p class="grande">${mmss(mw.restante)}</p>
     <div class="hueco"></div>
@@ -553,7 +600,7 @@ function microondasPausa() {
 function microondasHecho() {
   pintar('mw-hecho', `
     <h1 style="margin-top:62px">${esc(datos.aparatos.microondas.nombre)}</h1>
-    ${foto(FOTOS.microondasAbierto, 'foto-microondas', 'Microondas con la puerta abierta')}
+    ${foto(fotoDe('microondas', 'abierto'), 'foto-microondas', 'Microondas con la puerta abierta')}
     <p class="etiqueta">¡Hecho!</p>
     <div class="hueco"></div>
     ${boton('Usar otra vez', 'otra')}
@@ -563,9 +610,9 @@ function microondasHecho() {
 
 /* ------------------------- Lavadora (Tareas 3, 6 y 7) ------------------------- */
 
-function cabeceraLavadora(img = FOTOS.lavadora, conSalir = true) {
+function cabeceraLavadora(img = fotoDe('lavadora'), conSalir = true, extra = '') {
   const a = datos.aparatos.lavadora;
-  return `${conSalir ? salir() : '<div style="height:52px"></div>'}<h1>${esc(a.nombre)}</h1>${foto(img, 'foto-lavadora', a.nombre)}`;
+  return `${conSalir ? salir() : '<div style="height:52px"></div>'}<h1>${esc(a.nombre)}</h1>${foto(img, 'foto-lavadora ' + extra, a.nombre)}`;
 }
 
 function lavadoraModalidad() {
@@ -582,14 +629,14 @@ function lavadoraModalidad() {
 function lavadoraPrograma() {
   const a = datos.aparatos.lavadora;
   const off = programa(a.limites.programaDeshabilitado);
-  const opciones = PROGRAMAS.map((p) => ({ valor: p.id, texto: p.nombre, detalle: `${p.descripcion} · ${UIminutos(p.minutos)}`, desactivado: p.id === a.limites.programaDeshabilitado, motivo: `Deshabilitado por ${datos.facilitador}` }));
+  const opciones = PROGRAMAS.map((p) => ({ valor: p.id, texto: p.nombre, detalle: `${p.descripcion} · ${UIminutos(p.minutos)}`, desactivado: p.id === a.limites.programaDeshabilitado, motivo: 'Bloqueado por el facilitador', explicacion: `${p.nombre}: deshabilitado por el facilitador.` }));
   if (!opciones.some((o) => o.valor === seleccion.lavadora.programa && !o.desactivado)) seleccion.lavadora.programa = opciones.find((o) => !o.desactivado).valor;
   pintar('lv-programa', `
     ${cabeceraLavadora()}
     <p class="etiqueta">Presione este botón para seleccionar el programa</p>
     <div class="flecha" aria-hidden="true">↓</div>
     ${desplegable('programa', 'el programa', opciones, seleccion.lavadora.programa, (v) => { seleccion.lavadora.programa = v; })}
-    ${off ? `<p class="nota-limite">${esc(off.nombre)}: deshabilitado por ${esc(datos.facilitador)}</p>` : ''}
+    ${off ? `<p class="nota-limite">${esc(off.nombre)}: deshabilitado por el facilitador</p>` : ''}
     <div class="hueco"></div>
     ${boton('Seguir', 'seguir', { clase: 'boton-verde' })}`,
   { ...alSalir, seguir: () => lavadoraRecuerde(seleccion.lavadora.programa) });
@@ -613,32 +660,47 @@ function lavadoraAcciones() {
   });
 }
 
+/** Lista de comprobación: una acción por línea. Carmen puede ir marcando cada paso. */
+const PASOS_LAVADORA = ['Ponga detergente', 'Ponga aromatizante', 'Ponga suavizante', 'Cierre la puerta', 'Pulse «Iniciar»'];
+
 function lavadoraRecuerde(idPrograma) {
+  const hechos = PASOS_LAVADORA.map(() => false);
+  const marcar = (i, valor) => {
+    hechos[i] = valor;
+    const el = document.querySelector(`.paso[data-valor="${i}"]`);
+    if (el) el.setAttribute('aria-checked', String(valor));
+  };
   pintar('lv-recuerde', `
-    ${cabeceraLavadora()}
+    ${cabeceraLavadora(fotoDe('lavadora'), true, 'compacta')}
     <p class="etiqueta">¡Recuerde!</p>
-    <ul class="lista-recuerde">
-      <li>Ponga detergente, aromatizante y suavizante</li>
-      <li>Cierre la puerta</li>
-      <li>Pulse «Iniciar»</li>
+    <ul class="lista-check">
+      ${PASOS_LAVADORA.map((t, i) => `<li><button type="button" class="paso" role="checkbox" aria-checked="false" data-accion="marcar" data-valor="${i}"><span class="casilla" aria-hidden="true"></span><span>${esc(t)}</span></button></li>`).join('')}
     </ul>
     <div class="hueco"></div>
     ${boton('Iniciar', 'iniciar', { clase: 'boton-verde' })}`,
   {
     ...alSalir,
-    iniciar: () => enviarOrden(() => {
-      const p = programa(idPrograma);
-      Object.assign(motor.lavadora, { estado: 'lavando', restante: p.minutos * 60, total: p.minutos * 60, programa: idPrograma });
-    }).then(() => { decir(`Lavando: ${programa(idPrograma).nombre}.`); lavadoraEnMarcha(); }).catch(errorConexion)
+    marcar: (i) => {
+      i = Number(i);
+      marcar(i, !hechos[i]);
+      decir(hechos[i] ? `${PASOS_LAVADORA[i].replace(/[«»]/g, '')}: hecho.` : `${PASOS_LAVADORA[i].replace(/[«»]/g, '')}: sin marcar.`);
+    },
+    iniciar: () => {
+      marcar(PASOS_LAVADORA.length - 1, true);
+      enviarOrden(() => {
+        const p = programa(idPrograma);
+        Object.assign(motor.lavadora, { estado: 'lavando', restante: p.minutos * 60, total: p.minutos * 60, programa: idPrograma });
+      }).then(() => { decir(`Lavando: ${programa(idPrograma).nombre}.`); lavadoraEnMarcha(); }).catch(errorConexion);
+    }
   });
-  decir('Recuerde: ponga detergente, aromatizante y suavizante, y cierre la puerta.');
+  decir('Recuerde: ponga detergente. Ponga aromatizante. Ponga suavizante. Cierre la puerta. Y pulse Iniciar.');
 }
 
 function lavadoraEnMarcha() {
   const lv = motor.lavadora;
   if (lv.estado === 'pausa') return lavadoraPausa();
   pintar('lv-lavando', `
-    ${cabeceraLavadora(FOTOS.lavadora, false)}
+    ${cabeceraLavadora(fotoDe('lavadora'), false)}
     <p class="etiqueta">Lavando...</p>
     <p class="grande" id="reloj" aria-live="off">${mmss(lv.restante)}</p>
     <div class="hueco"></div>
@@ -649,7 +711,7 @@ function lavadoraEnMarcha() {
 function lavadoraPausa() {
   const lv = motor.lavadora;
   pintar('lv-pausa', `
-    ${cabeceraLavadora(FOTOS.lavadora, false)}
+    ${cabeceraLavadora(fotoDe('lavadora'), false)}
     <p class="etiqueta">En pausa</p>
     <p class="grande">${mmss(lv.restante)}</p>
     <div class="hueco"></div>
@@ -663,7 +725,7 @@ function lavadoraPausa() {
 
 function lavadoraHecho() {
   pintar('lv-hecho', `
-    ${cabeceraLavadora(FOTOS.lavadoraAbierta, false)}
+    ${cabeceraLavadora(fotoDe('lavadora', 'abierta'), false)}
     <p class="etiqueta">¡Hecho!</p>
     <div class="hueco"></div>
     ${boton('Usar otra vez', 'otra')}
@@ -704,7 +766,7 @@ function calefaccionEstado() {
   pintar('cf-estado', `
     ${salir()}
     <h1>${esc(datos.aparatos.calefaccion.nombre)}</h1>
-    ${foto(FOTOS.calefaccion, 'foto-caldera', 'Caldera')}
+    ${foto(fotoDe('calefaccion'), 'foto-termostato', 'Termostato')}
     <p class="etiqueta">Temperatura actual</p>
     <p class="grande" id="temp-actual">${Math.round(motor.calefaccion.actual)} °C</p>
     <p class="etiqueta" id="temp-estado">${textoObjetivo()}</p>
@@ -725,7 +787,7 @@ function calefaccionElegir() {
   pintar('cf-elegir', `
     ${salir()}
     <h1>${esc(datos.aparatos.calefaccion.nombre)}</h1>
-    ${foto(FOTOS.calefaccion, 'foto-caldera', 'Caldera')}
+    ${foto(fotoDe('calefaccion'), 'foto-termostato', 'Termostato')}
     <p class="etiqueta">Presione este botón para seleccionar la temperatura</p>
     <div class="flecha" aria-hidden="true">↓</div>
     ${desplegable('temperatura', 'la temperatura', opciones, actual, (v) => { seleccion.calefaccion = v; })}
@@ -743,7 +805,7 @@ function calefaccionElegir() {
 }
 
 /* =====================================================================
- * 6. Ajustes de David (Tareas 9 y 10): formularios con validación
+ * 6. Ajustes del facilitador (Tareas 9 y 10): formularios con validación
  * ===================================================================== */
 
 const ENGRANAJE = '<img class="icono-ajustes" src="img/ajustes.png" alt="">';
@@ -781,22 +843,28 @@ function textoAccion(id, ac) {
   return id === 'microondas' ? `${ac.nombre} · ${minutosTexto(ac.segundos)} · ${ac.potencia}` : `${ac.nombre} · ${programa(ac.programa).nombre}`;
 }
 
+const APARATOS = ['microondas', 'lavadora', 'calefaccion'];
+const tieneOpciones = (id) => id !== 'calefaccion'; // la calefacción no tiene limitaciones ni acciones
+
 function dispositivosConocidos() {
-  const tarjetas = ['microondas', 'lavadora'].filter((id) => datos.aparatos[id].registrado).map((id) => {
+  const tarjetas = APARATOS.filter((id) => datos.aparatos[id].registrado).map((id) => {
     const a = datos.aparatos[id];
-    const lim = textoLimites(id);
+    const lim = tieneOpciones(id) ? textoLimites(id) : [];
     return `<section class="tarjeta">
-      <div class="cabecera-tarjeta"><button type="button" class="tarjeta-abrir" data-accion="abrir" data-valor="${id}">${esc(a.nombre)}</button>
+      <div class="cabecera-tarjeta"><img class="miniatura" src="${esc(fotoDe(id))}" alt=""><button type="button" class="tarjeta-abrir" data-accion="abrir" data-valor="${id}">${esc(a.nombre)}</button>
         <button type="button" class="papelera" data-accion="borrar" data-valor="${id}" aria-label="Quitar ${esc(a.nombre)}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      <div class="fila"><strong>Foto del aparato</strong><button type="button" class="editar" data-accion="foto" data-valor="${id}">Cambiar</button></div>
+      ${tieneOpciones(id) ? `
       <div class="fila"><strong>Limitaciones de uso</strong><button type="button" class="editar" data-accion="abrir" data-valor="${id}">Editar</button></div>
       <p style="margin:0 0 6px;color:#4a4f5c">${lim.length ? lim.map(esc).join('<br>') : 'Ninguna'}</p>
       <div class="fila"><strong>Acciones personalizadas</strong><button type="button" class="editar" data-accion="abrir" data-valor="${id}">Editar</button></div>
-      <p style="margin:0;color:#4a4f5c">${a.acciones.length ? a.acciones.map((ac) => esc(textoAccion(id, ac))).join('<br>') : 'Ninguna'}</p>
+      <p style="margin:0;color:#4a4f5c">${a.acciones.length ? a.acciones.map((ac) => esc(textoAccion(id, ac))).join('<br>') : 'Ninguna'}</p>` : ''}
     </section>`;
   }).join('');
   pintar('aj-dispositivos', `${cabeceraAjustes('Ajustes', 'Dispositivos conocidos')}${tarjetas || '<p>No hay dispositivos registrados.</p>'}`, {
     volver: ajustesGenerales,
     abrir: ajustesDispositivo,
+    foto: (id) => formularioFoto(id, { volver: dispositivosConocidos }),
     borrar: (id) => dialogo({ titulo: `¿Quitar «${datos.aparatos[id].nombre}»?`, texto: 'Dejará de responder a su pegatina hasta que lo vuelva a registrar.', si: 'Quitar', no: 'Cancelar' }, () => {
       datos.aparatos[id].registrado = false; guardar(); dispositivosConocidos(); aviso('Dispositivo quitado.', true);
     })
@@ -810,15 +878,30 @@ const TIPOS_LIMITE = {
 
 function ajustesDispositivo(id) {
   const a = datos.aparatos[id];
+  const persona = esc(datos.usuario.nombre);
+  const seccionFoto = `
+    <section class="tarjeta"><h2>Foto del aparato</h2>
+      <div class="foto-actual"><img src="${esc(fotoDe(id))}" alt="Foto actual de ${esc(a.nombre)}">
+        <p>Es la foto que verá ${persona} para reconocer el aparato. Puede usar una foto de su propio aparato.</p></div>
+      <button type="button" class="anadir" data-accion="foto">Cambiar foto</button>
+    </section>`;
+  if (!tieneOpciones(id)) {
+    pintar('aj-dispositivo', `
+      ${cabeceraAjustes('Dispositivos', 'Ajustes del dispositivo')}
+      <section class="tarjeta"><div class="cabecera-tarjeta"><strong style="flex:1;font-size:calc(18px * var(--escala))">${esc(a.nombre)}</strong></div></section>
+      ${seccionFoto}`, { volver: dispositivosConocidos, foto: () => formularioFoto(id) }, 'ajustes');
+    return;
+  }
   const activos = TIPOS_LIMITE[id].filter((t) => a.limites[t.id] != null);
   const libres = TIPOS_LIMITE[id].filter((t) => a.limites[t.id] == null);
   const lleno = a.acciones.length >= MAX_ACCIONES;
   pintar('aj-dispositivo', `
     ${cabeceraAjustes('Dispositivos', 'Ajustes del dispositivo')}
     <section class="tarjeta">
-      <div class="cabecera-tarjeta"><img class="miniatura" src="${FOTOS[id]}" alt=""><strong style="flex:1">${esc(a.nombre)}</strong></div>
+      <div class="cabecera-tarjeta"><strong style="flex:1;font-size:calc(18px * var(--escala))">${esc(a.nombre)}</strong></div>
       <label class="interruptor"><span>Permitir solo acciones personalizadas</span><input type="checkbox" id="solo" ${a.soloAcciones ? 'checked' : ''}></label>
     </section>
+    ${seccionFoto}
     <section class="tarjeta"><h2>Limitaciones de uso</h2>
       ${activos.map((t) => `<div class="fila"><span>${esc(textoLimites(id).find((x) => x.startsWith(t.nombre)) || t.nombre)}</span><button type="button" class="editar" data-accion="limite" data-valor="${t.id}">Editar</button></div>`).join('') || '<p>Ninguna.</p>'}
       ${libres.length ? '<button type="button" class="anadir" data-accion="limite" data-valor="">+ Añadir limitación</button>' : ''}
@@ -828,10 +911,11 @@ function ajustesDispositivo(id) {
       <button type="button" class="anadir" data-accion="accion" data-valor=""${lleno ? ` aria-disabled="true" data-motivo="Máximo ${MAX_ACCIONES} acciones, para que la pantalla siga siendo sencilla."` : ''}>+ Añadir acción</button>
     </section>`, {
     volver: dispositivosConocidos,
+    foto: () => formularioFoto(id),
     limite: (tipo) => formularioLimite(id, tipo || null),
     accion: (i) => formularioAccion(id, i === '' ? null : Number(i))
   }, 'ajustes');
-  $('#solo').addEventListener('change', (e) => { a.soloAcciones = e.target.checked; guardar(); aviso(e.target.checked ? 'Carmen solo verá las acciones personalizadas.' : 'Carmen verá también el modo manual.', true); });
+  $('#solo').addEventListener('change', (e) => { a.soloAcciones = e.target.checked; guardar(); aviso(e.target.checked ? `${datos.usuario.nombre} solo verá las acciones personalizadas.` : `${datos.usuario.nombre} verá también el modo manual.`, true); });
 }
 
 /* ---------- utilidades de formulario ---------- */
@@ -914,7 +998,7 @@ function formularioAccion(id, indice, previo, errores = {}) {
     ${cabeceraAjustes(a.nombre, ac ? 'Editar acción' : 'Añadir acción')}
     <form id="form" novalidate>
       ${resumenErrores(errores)}
-      ${campo('f-nombre', 'Nombre de la acción', entrada('f-nombre', v.nombre, errores.nombre, 'Es el texto que verá Carmen en el botón. Por ejemplo: Calentar sopa.', 'maxlength="30"'), errores.nombre, 'Es el texto que verá Carmen en el botón. Por ejemplo: Calentar sopa.')}
+      ${campo('f-nombre', 'Nombre de la acción', entrada('f-nombre', v.nombre, errores.nombre, `Es el texto que verá ${datos.usuario.nombre} en el botón. Por ejemplo: Calentar sopa.`, 'maxlength="30"'), errores.nombre, `Es el texto que verá ${datos.usuario.nombre} en el botón. Por ejemplo: Calentar sopa.`)}
       ${especificos}
       <div class="acciones-form">
         <button type="submit" class="boton boton-verde" style="width:100%">Guardar</button>
@@ -923,7 +1007,7 @@ function formularioAccion(id, indice, previo, errores = {}) {
       </div>
     </form>`, {
     volver: () => ajustesDispositivo(id),
-    eliminar: () => dialogo({ titulo: `¿Eliminar «${ac.nombre}»?`, texto: 'Carmen dejará de ver este botón.', si: 'Eliminar', no: 'Cancelar' }, () => {
+    eliminar: () => dialogo({ titulo: `¿Eliminar «${ac.nombre}»?`, texto: `${datos.usuario.nombre} dejará de ver este botón.`, si: 'Eliminar', no: 'Cancelar' }, () => {
       a.acciones.splice(indice, 1); seleccion[id].accion = null; guardar(); ajustesDispositivo(id); aviso('Acción eliminada.', true);
     })
   }, 'ajustes');
@@ -969,7 +1053,7 @@ function formularioLimite(id, tipo, previo, errores = {}) {
       ${resumenErrores(errores)}
       ${campo('f-tipo', 'Tipo de limitación', selector('f-tipo', v.tipo, tipos.map((t) => [t.id, t.nombre]), errores.tipo, tipos.length > 1 ? 'Elija el tipo' : null) + '', errores.tipo)}
       ${control}
-      <p class="ayuda" style="margin-top:12px">Cuando la limitación actúe, Carmen verá quién la ha configurado: «configurado por ${esc(datos.facilitador)}».</p>
+      <p class="ayuda" style="margin-top:12px">Cuando la limitación actúe, ${esc(datos.usuario.nombre)} verá que la ha configurado el facilitador.</p>
       <div class="acciones-form">
         <button type="submit" class="boton boton-verde" style="width:100%">Guardar</button>
         <button type="button" class="boton" style="width:100%" data-accion="volver">Cancelar</button>
@@ -990,6 +1074,92 @@ function formularioLimite(id, tipo, previo, errores = {}) {
     if (Object.keys(err).length) { formularioLimite(id, editando ? tipo : null, valores, err); mostrarResumen(); return; }
     a.limites[valores.tipo] = valores.tipo === 'tiempoMax' ? Number(valores.valor) : valores.valor;
     guardar(); ajustesDispositivo(id); aviso('Limitación guardada.', true);
+  });
+}
+
+/* ---------- Formulario 4: foto del aparato (elegir de la galería o subir una propia) ---------- */
+
+/** Reduce la foto a 480 px como mucho para que quepa en el almacenamiento del navegador. */
+function reducirFoto(archivo, max = 480) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(archivo);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k));
+      c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('ilegible')); };
+    img.src = url;
+  });
+}
+
+function formularioFoto(id, est = {}) {
+  const a = datos.aparatos[id];
+  const volver = est.volver || (() => ajustesDispositivo(id));
+  const actual = a.foto || { tipo: 'galeria', id: GALERIA[id][0].id };
+  const opcion = est.opcion || (actual.tipo === 'propia' ? 'propia' : 'g:' + (GALERIA[id].some((g) => g.id === actual.id) ? actual.id : GALERIA[id][0].id));
+  const propia = est.pendiente || (actual.tipo === 'propia' ? actual.src : null);
+  const errores = est.errores || {};
+  const tarjeta = (valor, src, nombre) => `<label class="opcion-foto">
+      <input type="radio" name="foto" value="${esc(valor)}" ${opcion === valor ? 'checked' : ''}>
+      ${src ? `<img src="${esc(src)}" alt="">` : '<span class="sin-foto" aria-hidden="true">📷</span>'}
+      <span>${esc(nombre)}</span></label>`;
+  pintar('aj-foto', `
+    ${cabeceraAjustes(a.nombre, 'Foto del aparato')}
+    <form id="form" novalidate>
+      ${resumenErrores(errores)}
+      <p class="ayuda">Elija la foto con la que ${esc(datos.usuario.nombre)} reconocerá «${esc(a.nombre)}». Lo mejor es una foto de su propio aparato.</p>
+      <div class="campo ${errores.foto ? 'mal' : ''}" role="radiogroup" aria-label="Foto del aparato">
+        <div class="galeria">
+          ${GALERIA[id].map((g) => tarjeta('g:' + g.id, g.src, g.nombre)).join('')}
+          ${tarjeta('propia', propia, propia ? 'Foto propia' : 'Foto propia (sin elegir)')}
+        </div>
+        <label class="subir-foto">📷 ${propia ? 'Cambiar la foto propia' : 'Hacer o elegir una foto'}
+          <input type="file" id="f-archivo" class="oculto" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+        <p class="ayuda">JPG, PNG o WEBP, de 10 MB como máximo.</p>
+        ${errores.foto ? `<p class="error-campo" id="f-foto-error">${esc(errores.foto)}</p>` : ''}
+      </div>
+      <div class="acciones-form">
+        <button type="submit" class="boton boton-verde" style="width:100%">Guardar</button>
+        <button type="button" class="boton" style="width:100%" data-accion="volver">Cancelar</button>
+      </div>
+    </form>`, { volver }, 'ajustes');
+
+  const elegida = () => { const r = document.querySelector('input[name="foto"]:checked'); return r ? r.value : ''; };
+  // Si elige «Foto propia» y aún no hay ninguna, se abre directamente la cámara o la galería.
+  document.querySelectorAll('input[name="foto"]').forEach((r) => r.addEventListener('change', () => {
+    if (r.checked && r.value === 'propia' && !propia) $('#f-archivo').click();
+  }));
+  $('#f-archivo').addEventListener('change', (e) => {
+    const archivo = e.target.files && e.target.files[0];
+    if (!archivo) return;
+    const error = Validar.archivoFoto(archivo);
+    if (error) { formularioFoto(id, { volver, opcion: elegida(), pendiente: est.pendiente, errores: { foto: error } }); mostrarResumen(); return; }
+    reducirFoto(archivo)
+      .then((src) => { formularioFoto(id, { volver, opcion: 'propia', pendiente: src }); aviso('Foto cargada. Pulse «Guardar» para usarla.', true); })
+      .catch(() => { formularioFoto(id, { volver, opcion: elegida(), pendiente: est.pendiente, errores: { foto: 'No se ha podido abrir la foto. Pruebe con otra.' } }); mostrarResumen(); });
+  });
+  $('#form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const valores = { opcion: elegida(), propia };
+    const err = Validar.foto(valores, GALERIA[id]);
+    if (Object.keys(err).length) { formularioFoto(id, { volver, opcion: valores.opcion, pendiente: est.pendiente, errores: err }); mostrarResumen(); return; }
+    const anterior = a.foto;
+    a.foto = valores.opcion === 'propia' ? { tipo: 'propia', src: propia } : { tipo: 'galeria', id: valores.opcion.slice(2) };
+    if (!guardar()) {
+      a.foto = anterior;
+      formularioFoto(id, { volver, opcion: valores.opcion, pendiente: est.pendiente, errores: { foto: 'No hay espacio para guardar esta foto. Pruebe con otra más sencilla.' } });
+      mostrarResumen();
+      return;
+    }
+    volver(); aviso('Foto guardada.', true);
   });
 }
 
