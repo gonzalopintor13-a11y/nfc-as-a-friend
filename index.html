@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#00349b">
+  <title>NFC as a friend · Prototipo funcional</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <div class="escena">
+    <!-- La aplicación: todo lo que está dentro del móvil -->
+    <div class="movil" aria-label="Aplicación NFC as a friend">
+      <div class="pantalla-movil">
+        <div id="pantalla" class="pantalla"></div>
+        <div id="dialogo"></div>
+        <div id="aviso" class="aviso" role="status" hidden></div>
+        <div id="lector" class="oculto" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <!-- Panel de pruebas: simula el mundo físico. No forma parte de la aplicación. -->
+    <aside class="panel-pruebas" aria-labelledby="titulo-pruebas">
+      <h2 id="titulo-pruebas">Panel de pruebas</h2>
+      <p class="nota">No forma parte de la aplicación. Sirve para simular lo que ocurre en casa de Carmen.</p>
+
+      <h3>Acercar el móvil a la pegatina</h3>
+      <div class="rejilla">
+        <button type="button" data-pegatina="microondas">Microondas</button>
+        <button type="button" data-pegatina="lavadora">Lavadora</button>
+        <button type="button" data-pegatina="calefaccion">Calefacción</button>
+      </div>
+
+      <h3>Situaciones</h3>
+      <label><input type="checkbox" id="sin-respuesta"> El aparato no responde</label>
+      <label><input type="checkbox" id="puerta-abierta"> La puerta del microondas está abierta</label>
+      <label><input type="checkbox" id="rapido" checked> Tiempo acelerado (para no esperar 45 min)</label>
+      <label><input type="checkbox" id="voz" checked> Voz del teléfono</label>
+
+      <h3>Datos</h3>
+      <button type="button" id="restablecer">Restablecer los datos de ejemplo</button>
+    </aside>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
