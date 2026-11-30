@@ -213,7 +213,7 @@ const Validar = {
  *    6 segundos, la orden falla y la app lo dice (no da nada por hecho).
  * ===================================================================== */
 
-const Simulacion = { sinRespuesta: false, puertaAbierta: false, rapido: true, voz: true };
+const Simulacion = { sinRespuesta: false, puertaAbierta: false, rapido: false, voz: true };
 const ESPERA_MAXIMA = 6000;
 
 function enviarOrden(aplicar) {
@@ -230,7 +230,7 @@ const motor = {
 };
 
 /* El reloj avanza cada 250 ms. En tiempo real, el microondas baja 1 segundo cada 4 pasos;
- * con "Tiempo acelerado" baja 1 segundo en cada paso. Así siempre cuenta de 1 en 1
+ * con "Acelerar el tiempo" (desactivado por defecto) baja 1 segundo en cada paso. Así siempre cuenta de 1 en 1
  * (5:00, 4:59, 4:58...) y nunca da saltos raros en pantalla. */
 let pasoReloj = 0;
 setInterval(() => {
