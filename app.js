@@ -1222,10 +1222,13 @@ aplicarTamanoTexto();
 /* Pegatinas NFC reales: cada pegatina guarda la dirección de la app con el aparato,
  * por ejemplo …/nfc-as-a-friend/?aparato=microondas. Al acercar el móvil se abre
  * directamente ese aparato, sin pasar por el panel de pruebas. */
-const aparatoDeLaPegatina = new URLSearchParams(location.search).get('aparato');
+const parametros = new URLSearchParams(location.search);
+const aparatoDeLaPegatina = parametros.get('aparato');
 if (['microondas', 'lavadora', 'calefaccion'].includes(aparatoDeLaPegatina)) {
   document.body.classList.add('desde-pegatina');
   leerPegatina(aparatoDeLaPegatina);
 } else {
+  // …/?inicio abre el menú inicial como en el móvil, también sin el panel de pruebas
+  if (parametros.has('inicio')) document.body.classList.add('desde-pegatina');
   inicio();
 }
