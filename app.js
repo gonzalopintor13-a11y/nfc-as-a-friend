@@ -325,7 +325,7 @@ function decir(texto, mostrar) {
       u.lang = 'es-ES'; u.rate = 0.9;
       speechSynthesis.speak(u);
     }
-    if (navigator.vibrate) navigator.vibrate(60);
+    if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(60);
   } catch (e) { /* sin voz o sin vibración: la pantalla sigue confirmando */ }
 }
 
@@ -1218,4 +1218,14 @@ $('#restablecer').addEventListener('click', () => {
 
 cargar();
 aplicarTamanoTexto();
-inicio();
+
+/* Pegatinas NFC reales: cada pegatina guarda la dirección de la app con el aparato,
+ * por ejemplo …/nfc-as-a-friend/?aparato=microondas. Al acercar el móvil se abre
+ * directamente ese aparato, sin pasar por el panel de pruebas. */
+const aparatoDeLaPegatina = new URLSearchParams(location.search).get('aparato');
+if (['microondas', 'lavadora', 'calefaccion'].includes(aparatoDeLaPegatina)) {
+  document.body.classList.add('desde-pegatina');
+  leerPegatina(aparatoDeLaPegatina);
+} else {
+  inicio();
+}

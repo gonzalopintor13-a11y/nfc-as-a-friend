@@ -217,3 +217,6 @@ button, .boton { font-family: inherit; }
 
 .dos-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dos-botones .subir-foto { margin: 12px 0 6px; padding: 6px 8px; text-align: center; }
+
+/* Abierta desde una pegatina NFC real: solo la aplicación, sin el panel de pruebas */
+.desde-pegatina .panel-pruebas { display: none; }
